@@ -16,6 +16,7 @@
  */
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
+import { realpathSync } from "node:fs";
 import { pathToFileURL } from "node:url";
 import { z } from "zod";
 
@@ -216,11 +217,18 @@ async function main(): Promise<void> {
   console.error(`woocommerce-mcp v${VERSION} ready (stdio)`);
 }
 
+function resolveEntrypoint(entryPath: string): string {
+  try {
+    return realpathSync(entryPath);
+  } catch {
+    return entryPath;
+  }
+}
+
 // Only start the stdio server when run directly, not when imported (tests import createServer).
-// pathToFileURL, not `file://${argv[1]}`: on Windows argv[1] is `C:\...\index.js`,
-// which naive concatenation turns into `file://C:\...`, never equal to the real
-// `file:///C:/.../index.js`, so main() would silently never run.
-const invokedDirectly = process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href;
+// realpathSync handles npm/npx bin symlinks (`.../bin/woocommerce-mcp -> .../dist/index.js`);
+// pathToFileURL handles Windows drive paths (`C:\...\index.js` -> `file:///C:/...`).
+const invokedDirectly = process.argv[1] && import.meta.url === pathToFileURL(resolveEntrypoint(process.argv[1])).href;
 if (invokedDirectly) {
   main().catch((err) => {
     console.error(err);
